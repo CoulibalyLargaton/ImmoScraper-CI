@@ -1,0 +1,4 @@
+ANNONCES_COLLECTION = "annonces"
+USERS_COLLECTION = "users"
+FAVORITES_COLLECTION = "favorites"
+SEARCH_HISTORY_COLLECTION = "search_history"
