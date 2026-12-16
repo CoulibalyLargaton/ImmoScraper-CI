@@ -1,78 +1,39 @@
 # ImmoScraper CI
 
-Application React/Vite avec backend FastAPI, base MongoDB et structure de scraping.
+Plateforme d'agrégation et d'analyse d'annonces immobilières en Côte d'Ivoire : frontend React/Vite, backend FastAPI, base MongoDB Atlas et scraper Playwright/BeautifulSoup.
 
-## Prerequis
+## URLs de production (Render Free + MongoDB Atlas M0)
 
-- Node.js 20 ou plus recent
-- npm
-- Python 3.11 ou plus recent
-- MongoDB local ou distant
+- **Site web (Frontend)** : https://immoscraper-web.onrender.com
+- **API Backend (FastAPI)** : https://immoscraper-api.onrender.com
+- **Documentation API (Swagger)** : https://immoscraper-api.onrender.com/docs
+- **Health check** : https://immoscraper-api.onrender.com/api/healthz
 
-## Installation
+> Note : sur le plan gratuit Render, le backend s'endort après 15 minutes d'inactivité (le premier appel met ~30–50 s à le réveiller).
 
-```bash
-npm install
-python -m venv backend/.venv
-backend/.venv/Scripts/python -m pip install -r backend/requirements.txt
-backend/.venv/Scripts/python -m playwright install chromium
-```
-
-## Lancement
-
-Terminal 1, backend :
-
-```bash
-set MONGODB_URL=mongodb://localhost:27017
-set MONGODB_DB=immoscraper_ci
-backend/.venv/Scripts/python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
-```
-
-Terminal optionnel, scraping automatique toutes les 4 heures :
-
-```bash
-cd backend
-.venv/Scripts/python -m scraper.scheduler
-```
-
-Pour lancer un scraping ponctuel :
-
-```bash
-cd backend
-.venv/Scripts/python -m scraper.scraper
-```
-
-Variables utiles pour le scraper :
-
-```bash
-set SCRAPER_RENDER_JS=true
-set SCRAPER_MAX_PAGES_PER_SOURCE=80
-set SCRAPER_MAX_DETAILS_PER_SOURCE=2000
-set SCRAPER_INTERVAL_HOURS=4
-```
-
-Terminal 2, frontend :
-
-```bash
-npm run dev
-```
-
-Ouvrir ensuite le frontend :
+## Structure du projet
 
 ```text
-http://localhost:5173/
+ImmoScraper-CI/
+├── frontend/                   # Application React + Vite + Tailwind CSS (voir frontend/README.md)
+├── backend/                    # API FastAPI + scraper immobilier + tests (voir backend/README.md)
+├── .github/workflows/
+│   └── scraper.yml             # Scraping planifié gratuit toutes les 6h (Playwright -> MongoDB Atlas)
+├── render.yaml                 # Blueprint de déploiement Render (Static Site + Web Service)
+├── AGENTS.md
+└── README.md
 ```
 
-Documentation API :
+## Démarrage rapide en local
 
-```text
-http://127.0.0.1:8000/docs
-```
+Consultez les guides détaillés :
+- **[frontend/README.md](frontend/README.md)** — Installation, variables `.env`, `npm run dev`, `typecheck`, `build`.
+- **[backend/README.md](backend/README.md)** — Environnement virtuel Python, variables `backend/.env`, lancement FastAPI, scraper, tests `pytest`.
 
-## Remarques
+## Déploiement & Automatisation (100 % gratuit)
 
-- Par defaut, Vite redirige `/api` vers FastAPI sur `http://127.0.0.1:8000`.
-- Le backend utilise MongoDB via `MONGODB_URL` et `MONGODB_DB`.
-- Les collections `annonces`, `users`, `favorites` et `search_history` sont creees automatiquement avec quelques annonces de demonstration.
-- Pour reutiliser l'ancien mock integre a Vite sans lancer FastAPI : `VITE_USE_MOCK_API=true npm run dev`.
-- Le dossier `node_modules` n'est pas inclus. Il sera cree automatiquement par `npm install`.
+1. **Base de données** : MongoDB Atlas (cluster gratuit M0 `immoscraper-cluster`, accès réseau `0.0.0.0/0`).
+2. **Hébergement Render** : déployé via [render.yaml](render.yaml) (`immoscraper-api` + `immoscraper-web`).
+   - `immoscraper-api` : `MONGODB_URL`, `CORS_ORIGINS=https://immoscraper-web.onrender.com`, `SCRAPER_ENABLED=false`.
+   - `immoscraper-web` : `VITE_API_URL=https://immoscraper-api.onrender.com`.
+3. **Scraping automatique (GitHub Actions)** : ajoutez le secret `MONGODB_URL` dans *Settings → Secrets and variables → Actions* du dépôt GitHub pour que [.github/workflows/scraper.yml](.github/workflows/scraper.yml) mette à jour MongoDB Atlas toutes les 6 heures.

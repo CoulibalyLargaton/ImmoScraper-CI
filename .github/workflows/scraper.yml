@@ -1,0 +1,46 @@
+name: Scraping ImmoScraper CI
+
+on:
+  schedule:
+    # Exécution automatique toutes les 6 heures (UTC)
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Playwright Chromium
+        working-directory: backend
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run scraper
+        working-directory: backend
+        env:
+          MONGODB_URL: ${{ secrets.MONGODB_URL }}
+          MONGODB_DB: ${{ vars.MONGODB_DB || 'immoscraper_ci' }}
+          SCRAPER_RENDER_JS: "true"
+          SCRAPER_TIMEOUT: "25"
+          SCRAPER_DELAY_SECONDS: "1.5"
+          SCRAPER_MAX_PAGES_PER_SOURCE: "40"
+          SCRAPER_MAX_DETAILS_PER_SOURCE: "1000"
+          LOG_LEVEL: "INFO"
+        run: python -m scraper.scraper
