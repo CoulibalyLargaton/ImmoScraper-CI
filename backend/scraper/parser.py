@@ -14,14 +14,27 @@ def clean_text(value: str | None) -> str:
     return re.sub(r"\s+", " ", value or "").strip()
 
 
+MIN_VALID_PRICE = 10_000
+MAX_VALID_PRICE = 5_000_000_000
+
+VALID_PROPERTY_TYPES = {
+    "Appartement", "Villa", "Maison", "Terrain", "Studio",
+    "Bureau", "Commerce", "Immeuble", "Penthouse", "Duplex", "Triplex",
+}
+
+
 def parse_price(value: str | int | float | None) -> int:
     if value is None:
         return 0
     if isinstance(value, (int, float)):
-        return int(value)
-    text = value.replace(".", "").replace(",", "")
-    digits = re.sub(r"\D+", "", text)
-    return int(digits) if digits else 0
+        amount = int(value)
+    else:
+        text = value.replace(".", "").replace(",", "")
+        digits = re.sub(r"\D+", "", text)
+        amount = int(digits) if digits else 0
+    if amount < MIN_VALID_PRICE or amount > MAX_VALID_PRICE:
+        return 0
+    return amount
 
 
 def parse_number(value: str | int | float | None) -> float | None:
@@ -108,7 +121,12 @@ def normalize_listing(raw: dict[str, Any]) -> dict[str, Any]:
     source_url = raw.get("sourceUrl")
     address = clean_text(raw.get("address"))
     description = clean_text(raw.get("description"))
-    type_ = clean_text(raw.get("type")) or infer_type(f"{title} {description}")
+    raw_type = clean_text(raw.get("type"))
+    normalized_raw_type = raw_type.title() if raw_type else ""
+    if normalized_raw_type in VALID_PROPERTY_TYPES:
+        type_ = normalized_raw_type
+    else:
+        type_ = infer_type(f"{title} {raw_type} {description}")
     transaction = clean_text(raw.get("transactionType")) or infer_transaction(f"{title} {description}", source_url)
     rooms = raw.get("rooms") if raw.get("rooms") is not None else parse_int(title)
     surface = parse_surface(raw.get("surface"))

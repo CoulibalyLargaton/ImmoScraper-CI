@@ -38,18 +38,22 @@ async def lifespan(app: FastAPI):
         logger.error("Erreur lors de la création des index", error=str(exc))
         raise
 
-    try:
-        crud.seed_database(db)
-        logger.info("Base de données initialisée avec données de démonstration")
-    except Exception as exc:
-        logger.error("Erreur lors de l'initialisation de la base", error=str(exc))
+    if settings.seed_demo_data:
+        try:
+            crud.seed_database(db)
+            logger.info("Base de données initialisée avec données de démonstration")
+        except Exception as exc:
+            logger.error("Erreur lors de l'initialisation de la base", error=str(exc))
 
-    # Démarrage du scheduler scraper
-    try:
-        start_scheduler_thread()
-        logger.info("Scheduler scraper démarré")
-    except Exception as exc:
-        logger.error("Erreur démarrage scheduler", error=str(exc))
+    # Démarrage du scheduler scraper (désactivable via SCRAPER_ENABLED=false, ex: Render Free)
+    if settings.scraper_enabled:
+        try:
+            start_scheduler_thread()
+            logger.info("Scheduler scraper démarré")
+        except Exception as exc:
+            logger.error("Erreur démarrage scheduler", error=str(exc))
+    else:
+        logger.info("Scheduler scraper désactivé via SCRAPER_ENABLED=false")
 
     yield
 
@@ -154,6 +158,8 @@ def scraper_run_now():
     """Déclenche un scraping immédiat depuis l'interface."""
     import threading
     status = get_status()
+    if not settings.scraper_enabled:
+        return {"message": "Scraping embarqué désactivé (SCRAPER_ENABLED=false)", "status": status}
     if status["status"] == "running":
         return {"message": "Scraping déjà en cours", "status": status}
     threading.Thread(target=_run_once, daemon=True, name="scraper-manual").start()

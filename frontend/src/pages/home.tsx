@@ -86,9 +86,9 @@ export default function Home() {
       <section className="container mx-auto px-4 -mt-24 relative z-20">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: "Annonces totales", value: stats?.totalListings || "...", icon: Building2 },
-            { label: "Sources actives", value: stats?.activeSources || "...", icon: Search },
-            { label: "Nouveautés aujourd'hui", value: stats?.newToday || "...", icon: Users },
+            { label: "Annonces totales", value: stats?.totalListings ?? "...", icon: Building2 },
+            { label: "Sources actives", value: stats?.activeSources ?? "...", icon: Search },
+            { label: "Nouveautés aujourd'hui", value: stats?.newToday ?? "...", icon: Users },
             { label: "Dernière mise à jour", value: stats?.lastUpdate ? new Date(stats.lastUpdate).toLocaleTimeString() : "...", icon: ShieldCheck },
           ].map((stat, i) => (
             <div key={i} className="bg-white p-6 rounded-xl shadow-md border border-border flex flex-col items-center text-center">

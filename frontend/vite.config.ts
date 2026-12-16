@@ -1,21 +1,9 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import type { Plugin } from "vite";
 import type { ServerResponse } from "node:http";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
-
-const rawPort = process.env.PORT ?? "5173";
-
-const port = Number(rawPort);
-
-if (Number.isNaN(port) || port <= 0) {
-  throw new Error(`Invalid PORT value: "${rawPort}"`);
-}
-
-const basePath = process.env.BASE_PATH ?? "/";
-const backendUrl = process.env.VITE_API_URL ?? "http://127.0.0.1:8000";
-const useMockApi = process.env.VITE_USE_MOCK_API === "true";
 
 type Listing = {
   id: string;
@@ -270,7 +258,7 @@ function mockApiPlugin(): Plugin {
     name: "immoscraper-dev-api",
     configureServer(server) {
       server.middlewares.use("/api", (req, res, next) => {
-        const requestUrl = new URL(req.url ?? "/", "http://localhost");
+        const requestUrl = new URL(req.url ?? "/", `http://${req.headers.host || "vite.local"}`);
         const pathname = requestUrl.pathname;
 
         let listings = mockListings.slice();
@@ -418,42 +406,55 @@ function mockApiPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  base: basePath,
-  plugins: [
-    ...(useMockApi ? [mockApiPlugin()] : []),
-    react(),
-    tailwindcss(),
-  ],
-  resolve: {
-    alias: {
-      "@": path.resolve(import.meta.dirname, "src"),
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  const rawPort = env.PORT || process.env.PORT || "5173";
+  const port = Number(rawPort);
+  if (Number.isNaN(port) || port <= 0) {
+    throw new Error(`Invalid PORT value: "${rawPort}"`);
+  }
+
+  const basePath = env.BASE_PATH || process.env.BASE_PATH || "/";
+  const backendUrl = env.VITE_API_PROXY_TARGET || env.VITE_API_URL || process.env.VITE_API_PROXY_TARGET || process.env.VITE_API_URL || "";
+  const useMockApi = (env.VITE_USE_MOCK_API || process.env.VITE_USE_MOCK_API) === "true";
+
+  return {
+    base: basePath,
+    plugins: [
+      ...(useMockApi ? [mockApiPlugin()] : []),
+      react(),
+      tailwindcss(),
+    ],
+    resolve: {
+      alias: {
+        "@": path.resolve(import.meta.dirname, "src"),
+      },
+      dedupe: ["react", "react-dom"],
     },
-    dedupe: ["react", "react-dom"],
-  },
-  root: path.resolve(import.meta.dirname),
-  build: {
-    outDir: path.resolve(import.meta.dirname, "dist/public"),
-    emptyOutDir: true,
-  },
-  server: {
-    port,
-    strictPort: false,
-    host: "0.0.0.0",
-    allowedHosts: true,
-    proxy: useMockApi ? undefined : {
-      "/api": {
-        target: backendUrl,
-        changeOrigin: true,
+    root: path.resolve(import.meta.dirname),
+    build: {
+      outDir: path.resolve(import.meta.dirname, "dist/public"),
+      emptyOutDir: true,
+    },
+    server: {
+      port,
+      strictPort: false,
+      host: "0.0.0.0",
+      allowedHosts: true,
+      proxy: !useMockApi && backendUrl ? {
+        "/api": {
+          target: backendUrl,
+          changeOrigin: true,
+        },
+      } : undefined,
+      fs: {
+        strict: true,
       },
     },
-    fs: {
-      strict: true,
+    preview: {
+      port,
+      host: "0.0.0.0",
+      allowedHosts: true,
     },
-  },
-  preview: {
-    port,
-    host: "0.0.0.0",
-    allowedHosts: true,
-  },
+  };
 });

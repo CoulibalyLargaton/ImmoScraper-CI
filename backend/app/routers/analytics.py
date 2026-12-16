@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from statistics import median
 
 from fastapi import APIRouter, Depends, Query, Request
 from pymongo.database import Database
@@ -15,43 +16,70 @@ def market(request: Request, db: Database = Depends(get_db)):
 
 
 @router.get("/price-trends")
-def price_trends(db: Database = Depends(get_db)):
-    rows = list(db.annonces.find({}).sort("publishedAt", 1))
+def price_trends(request: Request, db: Database = Depends(get_db)):
+    filters = crud.build_filter(dict(request.query_params))
+    rows = list(db.annonces.find(filters).sort("publishedAt", 1))
     buckets = defaultdict(list)
     for row in rows:
-        buckets[row["publishedAt"].strftime("%Y-%m")].append(row.get("price", 0))
-    return [{"month": month, "avgPrice": round(sum(prices) / len(prices))} for month, prices in buckets.items()]
-
-
-@router.get("/price-by-quarter")
-def price_by_quartier(db: Database = Depends(get_db)):
-    rows = list(db.annonces.find({}))
-    buckets = defaultdict(list)
-    communes = {}
-    for row in rows:
-        key = row.get("quartier") or row.get("commune")
-        buckets[key].append(row.get("price", 0))
-        communes[key] = row.get("commune")
+        price = row.get("price")
+        if not crud.is_valid_market_price(price):
+            continue
+        published_at = row.get("publishedAt")
+        if hasattr(published_at, "strftime"):
+            month_key = published_at.strftime("%Y-%m")
+        elif isinstance(published_at, str) and len(published_at) >= 7:
+            month_key = published_at[:7]
+        else:
+            continue
+        buckets[month_key].append(price)
     return [
-        {
-            "quartier": quartier,
-            "commune": communes[quartier],
-            "count": len(prices),
-            "avgPrice": round(sum(prices) / len(prices)),
-            "medianPrice": sorted(prices)[len(prices) // 2],
-        }
-        for quartier, prices in buckets.items()
+        {"month": month, "avgPrice": round(sum(prices) / len(prices)), "count": len(prices)}
+        for month, prices in buckets.items()
     ]
 
 
+@router.get("/price-by-quarter")
+def price_by_quartier(request: Request, db: Database = Depends(get_db)):
+    filters = crud.build_filter(dict(request.query_params))
+    rows = list(db.annonces.find(filters))
+    buckets = defaultdict(list)
+    counts = Counter()
+    communes = {}
+    for row in rows:
+        key = row.get("quartier") or row.get("commune") or "Non renseigné"
+        counts[key] += 1
+        communes[key] = row.get("commune") or "Non renseignée"
+        price = row.get("price")
+        if crud.is_valid_market_price(price):
+            buckets[key].append(price)
+
+    result = []
+    for quartier, total_count in counts.items():
+        prices = buckets.get(quartier, [])
+        result.append({
+            "quartier": quartier,
+            "commune": communes[quartier],
+            "count": total_count,
+            "avgPrice": round(sum(prices) / len(prices)) if prices else 0,
+            "medianPrice": round(median(prices)) if prices else 0,
+        })
+    return sorted(result, key=lambda item: item["count"], reverse=True)
+
+
 @router.get("/type-distribution")
-def type_distribution(db: Database = Depends(get_db)):
-    rows = list(db.annonces.find({}, {"type": 1}))
-    total = max(1, len(rows))
-    counts = Counter(row.get("type") for row in rows)
-    return [{"name": key, "type": key, "count": value, "percentage": round(value * 100 / total, 1)} for key, value in counts.items()]
+def type_distribution(request: Request, db: Database = Depends(get_db)):
+    filters = crud.build_filter(dict(request.query_params))
+    rows = list(db.annonces.find(filters, {"type": 1}))
+    total = len(rows)
+    if total == 0:
+        return []
+    counts = Counter(row.get("type") or "Autre" for row in rows)
+    return [
+        {"name": key, "type": key, "count": value, "percentage": round(value * 100 / total, 1)}
+        for key, value in counts.most_common()
+    ]
 
 
 @router.get("/top-quartiers")
-def top_quartiers(limit: int = Query(5, ge=1, le=20), db: Database = Depends(get_db)):
-    return sorted(price_by_quartier(db), key=lambda item: item["count"], reverse=True)[:limit]
+def top_quartiers(request: Request, limit: int = Query(5, ge=1, le=20), db: Database = Depends(get_db)):
+    return price_by_quartier(request, db)[:limit]

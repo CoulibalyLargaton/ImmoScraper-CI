@@ -5,10 +5,11 @@ import threading
 import time
 from datetime import datetime, timezone
 
+from app.config import get_settings
 from .scraper import run_scraping
 
 
-INTERVAL_HOURS = float(os.getenv("SCRAPER_INTERVAL_HOURS", "4"))
+INTERVAL_HOURS = get_settings().scraper_interval_hours
 
 # ── État partagé (lisible depuis l'API) ──────────────────────────
 _state: dict = {

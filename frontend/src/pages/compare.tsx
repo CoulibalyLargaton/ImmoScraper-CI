@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertTriangle, Check, X, Printer, Trash2, ArrowLeft, Trophy, ShieldCheck, CreditCard } from "lucide-react";
+import { AlertTriangle, Check, X, Printer, Trash2, ArrowLeft, Trophy, ShieldCheck, CreditCard, ImageOff } from "lucide-react";
 import PriceDisplay from "@/components/PriceDisplay";
 import ReliabilityStars from "@/components/ReliabilityStars";
 import { Badge } from "@/components/ui/badge";
@@ -90,7 +90,14 @@ export default function Compare() {
                 listings.map((l: any) => (
                   <TableHead key={l.id} className="min-w-64 p-4 align-top">
                     <div className="relative group">
-                      <img src={l.photo} className="h-40 w-full object-cover rounded-xl mb-3 shadow-sm" />
+                      {l.photo || l.photos?.[0] ? (
+                        <img src={l.photo || l.photos?.[0]} alt={l.title} className="h-40 w-full object-cover rounded-xl mb-3 shadow-sm" />
+                      ) : (
+                        <div className="h-40 w-full rounded-xl mb-3 bg-muted/50 flex flex-col items-center justify-center text-muted-foreground gap-1">
+                          <ImageOff className="h-6 w-6" />
+                          <span className="text-xs">Aucune photo</span>
+                        </div>
+                      )}
                       <Button 
                         variant="destructive" size="icon" className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
                         onClick={() => removeItem(l.id)}
@@ -121,7 +128,7 @@ export default function Compare() {
               <TableCell className="font-semibold bg-muted/30">Caution</TableCell>
               {listings.map((l: any) => (
                 <TableCell key={l.id} className={cn(l.id === data?.bestByCautionRatio && "bg-green-50/50")}>
-                  <p className="font-medium">{l.caution?.toLocaleString() || '--'} FCFA</p>
+                  <p className="font-medium">{l.caution > 0 ? `${l.caution.toLocaleString()} FCFA` : '--'}</p>
                   {l.id === data?.bestByCautionRatio && <Badge variant="secondary" className="mt-1 text-[10px]">Ratio optimal</Badge>}
                 </TableCell>
               ))}
@@ -135,7 +142,7 @@ export default function Compare() {
             <TableRow>
               <TableCell className="font-semibold bg-muted/30">Pièces / Étage</TableCell>
               {listings.map((l: any) => (
-                <TableCell key={l.id}>{l.rooms} p. / {l.floor || 'RDC'}</TableCell>
+                <TableCell key={l.id}>{l.rooms || '--'} p. / {l.floor || '--'}</TableCell>
               ))}
             </TableRow>
             <TableRow>

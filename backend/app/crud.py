@@ -13,6 +13,14 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def to_iso(value: Any) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, str) and value:
+        return value
+    return utc_now().isoformat()
+
+
 def parse_object_id(value: str) -> ObjectId | None:
     return ObjectId(value) if ObjectId.is_valid(value) else None
 
@@ -26,8 +34,47 @@ def id_filter(value: str | int) -> dict[str, Any]:
     return {"externalId": str(value)}
 
 
+BLOCKED_PHOTO_TOKENS = (
+    "maps.gstatic.com",
+    "maps.googleapis.com",
+    "gstatic.com",
+    "openstreetmap",
+    "transparent.png",
+    "spotlight-poi",
+    "marker",
+    "sprite",
+    "favicon",
+    "placeholder",
+)
+
+
+def is_valid_photo_url(url: Any) -> bool:
+    if not isinstance(url, str):
+        return False
+    cleaned = url.strip()
+    if not cleaned or cleaned.startswith("data:"):
+        return False
+    lowered = cleaned.lower()
+    return not any(token in lowered for token in BLOCKED_PHOTO_TOKENS)
+
+
+def clean_photos(photo: Any, photos: Any) -> tuple[str | None, list[str]]:
+    cleaned_list: list[str] = []
+    if is_valid_photo_url(photo):
+        cleaned_list.append(photo.strip())
+    if isinstance(photos, list):
+        for item in photos:
+            if is_valid_photo_url(item):
+                val = item.strip()
+                if val not in cleaned_list:
+                    cleaned_list.append(val)
+    primary = cleaned_list[0] if cleaned_list else None
+    return primary, cleaned_list
+
+
 def annonce_to_dict(annonce: dict[str, Any], detail: bool = False) -> dict[str, Any]:
     score = float(annonce.get("reliabilityScore", 3.5))
+    primary_photo, photo_list = clean_photos(annonce.get("photo"), annonce.get("photos"))
     data = {
         "id": str(annonce.get("legacyId") or annonce["_id"]),
         "title": annonce.get("title"),
@@ -45,8 +92,8 @@ def annonce_to_dict(annonce: dict[str, Any], detail: bool = False) -> dict[str, 
         "address": annonce.get("address"),
         "lat": annonce.get("lat"),
         "lng": annonce.get("lng"),
-        "photo": annonce.get("photo"),
-        "photos": annonce.get("photos") or ([annonce.get("photo")] if annonce.get("photo") else []),
+        "photo": primary_photo,
+        "photos": photo_list,
         "description": annonce.get("description"),
         "reliabilityScore": score,
         "reliabilityBreakdown": annonce.get("reliabilityBreakdown") or {
@@ -59,24 +106,15 @@ def annonce_to_dict(annonce: dict[str, Any], detail: bool = False) -> dict[str, 
         "sourceUrl": annonce.get("sourceUrl"),
         "landlordName": annonce.get("landlordName"),
         "landlordPhone": annonce.get("landlordPhone"),
-        "publishedAt": annonce.get("publishedAt", utc_now()).isoformat(),
-        "updatedAt": annonce.get("updatedAt", utc_now()).isoformat(),
+        "publishedAt": to_iso(annonce.get("publishedAt")),
+        "updatedAt": to_iso(annonce.get("updatedAt")),
         "isSuspicious": annonce.get("isSuspicious", False),
         "suspiciousReasons": annonce.get("suspiciousReasons", []),
         "reportCount": annonce.get("reportCount", 0),
     }
     if detail:
-        data["reviews"] = annonce.get("reviews") or [
-            {"id": "1", "userName": "Aya", "score": 4.5, "comment": "Annonce conforme et contact reactif."},
-            {"id": "2", "userName": "Kouame", "score": 4.0, "comment": "Quartier calme, acces facile."},
-        ]
-        data["quartierGuide"] = annonce.get("quartierGuide") or {
-            "transport": "Disponible",
-            "markets": "Proche",
-            "schools": "A proximite",
-            "health": "Pharmacie proche",
-            "securityLevel": "high" if score >= 4 else "medium",
-        }
+        data["reviews"] = annonce.get("reviews") or []
+        data["quartierGuide"] = annonce.get("quartierGuide") or None
     return data
 
 
@@ -87,12 +125,16 @@ def build_filter(params: dict[str, Any]) -> dict[str, Any]:
     q = params.get("q")
 
     # Extraction safe des prix (peut être 0)
-    raw_price_min = params.get("priceMin") or params.get("price_min")
-    raw_price_max = params.get("priceMax") or params.get("price_max")
+    raw_price_min = params.get("priceMin") if params.get("priceMin") is not None else params.get("price_min")
+    raw_price_max = params.get("priceMax") if params.get("priceMax") is not None else params.get("price_max")
     price_min = int(raw_price_min) if raw_price_min is not None and str(raw_price_min).isdigit() else None
     price_max = int(raw_price_max) if raw_price_max is not None and str(raw_price_max).isdigit() else None
 
-    raw_reliability_min = params.get("reliabilityMin") or params.get("reliability_min")
+    raw_reliability_min = (
+        params.get("reliabilityMin")
+        if params.get("reliabilityMin") is not None
+        else params.get("reliability_min")
+    )
     reliability_min = float(raw_reliability_min) if raw_reliability_min is not None else None
 
     hide_suspicious = str(params.get("hideSuspicious", "")).lower() == "true"
@@ -116,6 +158,11 @@ def build_filter(params: dict[str, Any]) -> dict[str, Any]:
             {"title": {"$regex": q, "$options": "i"}},
             {"description": {"$regex": q, "$options": "i"}},
         ]
+
+    period = str(params.get("period") or "").lower().strip()
+    period_days = {"7j": 7, "7d": 7, "30j": 30, "30d": 30, "90j": 90, "90d": 90, "12m": 365}.get(period)
+    if period_days:
+        filters["publishedAt"] = {"$gte": utc_now() - timedelta(days=period_days)}
     return filters
 
 
@@ -150,16 +197,29 @@ def create_annonce(db: Database, payload: schemas.AnnonceCreate) -> dict[str, An
     return db.annonces.find_one({"_id": result.inserted_id})
 
 
+MIN_ANALYTICS_PRICE = 10_000
+MAX_ANALYTICS_PRICE = 5_000_000_000
+
+
+def is_valid_market_price(value: Any) -> bool:
+    return isinstance(value, (int, float)) and MIN_ANALYTICS_PRICE <= value <= MAX_ANALYTICS_PRICE
+
+
 def market_stats(db: Database, params: dict[str, Any]) -> dict[str, Any]:
     items = list(db.annonces.find(build_filter(params)))
-    prices = [item.get("price", 0) for item in items]
-    avg_price = round(sum(prices) / len(prices)) if prices else 0
-    cautions = [item.get("caution", 0) / item["price"] for item in items if item.get("price") and item.get("caution")]
+    valid_prices = [item["price"] for item in items if is_valid_market_price(item.get("price"))]
+    avg_price = round(sum(valid_prices) / len(valid_prices)) if valid_prices else 0
+    cautions = [
+        item.get("caution", 0) / item["price"]
+        for item in items
+        if is_valid_market_price(item.get("price")) and item.get("caution")
+    ]
     return {
         "avgPrice": avg_price,
-        "medianPrice": round(median(prices)) if prices else 0,
+        "medianPrice": round(median(valid_prices)) if valid_prices else 0,
         "activeListings": len(items),
-        "priceVariation": 6.4,
+        "pricedListings": len(valid_prices),
+        "priceVariation": None,
         "cautionRatio": round(sum(cautions) / len(cautions), 1) if cautions else 0,
     }
 

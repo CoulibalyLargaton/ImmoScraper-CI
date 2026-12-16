@@ -9,7 +9,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from app.database import db
+from app.config import get_settings
 
 from .parser import clean_text, infer_commune, infer_transaction, infer_type, normalize_listing, parse_int, parse_price, parse_surface
 
@@ -20,14 +20,15 @@ HEADERS = {
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
 }
 
-REQUEST_TIMEOUT = int(os.getenv("SCRAPER_TIMEOUT", "20"))
-REQUEST_DELAY = float(os.getenv("SCRAPER_DELAY_SECONDS", "1.5"))
-MAX_PAGES_PER_SOURCE = int(os.getenv("SCRAPER_MAX_PAGES_PER_SOURCE", "80"))
-MAX_DETAILS_PER_SOURCE = int(os.getenv("SCRAPER_MAX_DETAILS_PER_SOURCE", "2000"))
-RENDER_JS = os.getenv("SCRAPER_RENDER_JS", "true").lower() == "true"
-MIN_STATIC_DETAIL_LINKS = int(os.getenv("SCRAPER_MIN_STATIC_DETAIL_LINKS", "3"))
-SCROLL_PASSES = int(os.getenv("SCRAPER_SCROLL_PASSES", "8"))
-LOAD_MORE_CLICKS = int(os.getenv("SCRAPER_LOAD_MORE_CLICKS", "8"))
+_settings = get_settings()
+REQUEST_TIMEOUT = _settings.scraper_timeout
+REQUEST_DELAY = _settings.scraper_delay_seconds
+MAX_PAGES_PER_SOURCE = _settings.scraper_max_pages_per_source
+MAX_DETAILS_PER_SOURCE = _settings.scraper_max_details_per_source
+RENDER_JS = _settings.scraper_render_js
+MIN_STATIC_DETAIL_LINKS = _settings.scraper_min_static_detail_links
+SCROLL_PASSES = _settings.scraper_scroll_passes
+LOAD_MORE_CLICKS = _settings.scraper_load_more_clicks
 _PLAYWRIGHT = None
 _BROWSER = None
 
@@ -422,24 +423,69 @@ def image_from_node(node, page_url: str) -> str | None:
     return urljoin(page_url, src)
 
 
+BLOCKED_IMAGE_TOKENS = [
+    "logo", "favicon", "avatar", "placeholder", "blank", "spinner",
+    "whatsapp", "facebook", "instagram", "linkedin", "twitter",
+    "moboo-ac", "banner", "icon", "badge",
+    "maps.gstatic.com", "maps.googleapis.com", "gstatic.com",
+    "openstreetmap", "leaflet", "transparent", "spotlight",
+    "marker", "sprite", "pixel", "gravatar", "emoji",
+]
+
+
 def is_property_image(src: str) -> bool:
     lowered = src.lower()
-    blocked = [
-        "logo", "favicon", "avatar", "placeholder", "blank", "spinner",
-        "whatsapp", "facebook", "instagram", "linkedin", "twitter",
-        "moboo-ac", "banner", "icon", "badge",
-    ]
     allowed_ext = [".jpg", ".jpeg", ".png", ".webp"]
     return (
-        not any(token in lowered for token in blocked)
+        not any(token in lowered for token in BLOCKED_IMAGE_TOKENS)
         and any(ext in lowered for ext in allowed_ext)
     )
 
 
+SIMILAR_HEADING_TOKENS = (
+    "similaire", "similar", "related", "autres biens",
+    "autres annonces", "vous aimerez", "recommand", "voir aussi",
+)
+
+
+def _is_image_href(href: str) -> bool:
+    lowered = href.lower().split("?", 1)[0]
+    return any(lowered.endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"))
+
+
+def _is_inside_non_gallery(node: Any, page_url: str = "") -> bool:
+    page_path = urlparse(page_url).path.rstrip("/") if page_url else ""
+    for parent in node.parents:
+        if not getattr(parent, "name", None):
+            continue
+        if parent.name in {"header", "footer", "nav", "aside"}:
+            return True
+        if parent.name == "a":
+            href = (parent.get("href") or "").strip()
+            if href and not href.startswith(("#", "javascript:")) and not _is_image_href(href):
+                resolved = urljoin(page_url, href) if page_url else href
+                resolved_path = urlparse(resolved).path.rstrip("/")
+                if resolved_path and resolved_path != page_path:
+                    return True
+        classes = " ".join(parent.get("class") or []).lower()
+        el_id = str(parent.get("id") or "").lower()
+        marker_text = f"{classes} {el_id}"
+        if any(
+            token in marker_text
+            for token in ("similar", "related", "recommend", "leaflet", "gm-style", "google-map", "map-container")
+        ):
+            return True
+        if parent.name in {"section", "div"} and not parent.find("h1"):
+            heading = parent.find(["h2", "h3", "h4"])
+            if heading:
+                heading_text = clean_text(heading.get_text(" ")).lower()
+                if any(tok in heading_text for tok in SIMILAR_HEADING_TOKENS):
+                    return True
+    return False
+
+
 def first_image(soup: BeautifulSoup, page_url: str) -> str | None:
     for selector in [
-        "meta[property='og:image']",
-        "meta[name='twitter:image']",
         ".property-gallery img",
         ".swiper-slide img",
         ".carousel img",
@@ -447,20 +493,47 @@ def first_image(soup: BeautifulSoup, page_url: str) -> str | None:
         ".property img",
         "article img",
         "main img",
+        "meta[property='og:image']",
+        "meta[name='twitter:image']",
         "img",
     ]:
-        node = soup.select_one(selector)
-        if not node:
-            continue
-        src = image_from_node(node, page_url)
-        if src and is_property_image(src):
-            return src
+        for node in soup.select(selector):
+            if node.name == "img" and _is_inside_non_gallery(node, page_url):
+                continue
+            src = image_from_node(node, page_url)
+            if src and is_property_image(src):
+                return src
     return None
 
 
 def all_images(soup: BeautifulSoup, page_url: str) -> list[str]:
     images: list[str] = []
+    # 1. Priorité aux conteneurs de galerie de l'annonce
+    gallery_selectors = [
+        ".property-gallery img",
+        ".gallery img",
+        ".swiper-slide img",
+        ".carousel img",
+        ".slider img",
+        ".listing_detail img",
+        ".property-images img",
+        "main img",
+        "article img",
+    ]
+    for selector in gallery_selectors:
+        for img in soup.select(selector):
+            if _is_inside_non_gallery(img, page_url):
+                continue
+            absolute = image_from_node(img, page_url)
+            if absolute and is_property_image(absolute) and absolute not in images:
+                images.append(absolute)
+        if images:
+            return images[:12]
+
+    # 2. Fallback sur les images de la page hors header/footer/nav/map/similaires
     for img in soup.select("img"):
+        if _is_inside_non_gallery(img, page_url):
+            continue
         absolute = image_from_node(img, page_url)
         if absolute and is_property_image(absolute) and absolute not in images:
             images.append(absolute)
@@ -560,6 +633,9 @@ def extract_listing_detail(url: str, source: dict[str, Any]) -> dict[str, Any] |
     bedrooms = details.get("Chambres") or details.get("Des lits") or extract_metric(full_text, r"chambres?|lits?")
     phone = re_search(r"((?:\+?225)?\s*(?:0?\d[\s.-]?){8,12})", full_text)
 
+    photos = all_images(soup, url)
+    photo = first_image(soup, url) or (photos[0] if photos else None)
+
     return {
         "title": title,
         "type": type_ or infer_type(f"{title} {description}"),
@@ -570,8 +646,8 @@ def extract_listing_detail(url: str, source: dict[str, Any]) -> dict[str, Any] |
         "commune": details.get("Commune") or details.get("Ville") or infer_commune(title, address, description),
         "quartier": None,
         "address": address,
-        "photo": first_image(soup, url),
-        "photos": all_images(soup, url),
+        "photo": photo,
+        "photos": photos,
         "description": description,
         "source": source["name"],
         "sourceUrl": url,
@@ -671,7 +747,9 @@ def upsert_listing(raw: dict[str, Any]) -> bool:
     normalized["updatedAt"] = now
     normalized["scrapedAt"] = now
 
-    result = db.annonces.update_one(
+    from app.database import get_db
+
+    result = get_db().annonces.update_one(
         {"externalId": normalized["externalId"]},
         {
             "$set": normalized,

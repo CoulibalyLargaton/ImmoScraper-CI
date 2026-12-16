@@ -20,7 +20,7 @@ def get_search_filters(
     priceMin: int | None = Query(None, ge=0, description="Prix minimum"),
     priceMax: int | None = Query(None, ge=0, description="Prix maximum"),
     reliabilityMin: float | None = Query(None, ge=1, le=5, description="Score minimal"),
-    hideSuspicious: bool = Query(False, description="Cacher annonces suspectsignaleur"),
+    hideSuspicious: bool = Query(False, description="Cacher les annonces suspectes"),
     sortBy: str = Query(
         "recent",
         pattern=r"^(recent|price_asc|price_desc|reliability)$",
@@ -96,9 +96,9 @@ def recent_annonces(
 def stats(db: Database = Depends(get_db)):
     """Statistiques globales de la base."""
     try:
-        # Utiliser l'heure locale (Côte d'Ivoire UTC+0) pour les statistiques
-        now = datetime.now()
-        today_start = datetime(now.year, now.month, now.day)
+        # Utiliser l'heure UTC (Côte d'Ivoire UTC+0) pour les statistiques
+        now = datetime.now(timezone.utc)
+        today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
 
         last = db.annonces.find_one(sort=[("updatedAt", -1)])
         new_today = db.annonces.count_documents({"publishedAt": {"$gte": today_start}})

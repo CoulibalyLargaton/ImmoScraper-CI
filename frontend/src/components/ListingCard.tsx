@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { MapPin, Maximize, Bed, AlertTriangle } from "lucide-react";
+import { MapPin, Maximize, Bed, AlertTriangle, ImageOff } from "lucide-react";
 import PriceDisplay from "./PriceDisplay";
 import ReliabilityStars from "./ReliabilityStars";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,8 @@ interface ListingCardProps {
   rooms?: number;
   commune: string;
   quartier?: string;
-  photo?: string;
+  photo?: string | null;
+  photos?: string[];
   reliabilityScore: number;
   source: string;
   publishedAt?: string;
@@ -27,20 +28,29 @@ interface ListingCardProps {
 export default function ListingCard(props: ListingCardProps) {
   const {
     id, title, type, price, surface, rooms,
-    commune, quartier, photo, reliabilityScore,
+    commune, quartier, photo, photos, reliabilityScore,
     isSuspicious
   } = props;
+
+  const coverPhoto = photo || photos?.[0] || null;
 
   return (
     <Link href={`/annonces/${id}`}>
       <Card className="overflow-hidden group cursor-pointer transition-all hover:shadow-lg border-card-border bg-card">
         <div className="relative">
           <AspectRatio ratio={4/3}>
-            <img
-              src={photo || "https://images.unsplash.com/photo-1560518883-ce09059eeffa?q=80&w=1073&auto=format&fit=crop"}
-              alt={title}
-              className="object-cover w-full h-full transition-transform duration-300 group-hover:scale-105"
-            />
+            {coverPhoto ? (
+              <img
+                src={coverPhoto}
+                alt={title}
+                className="object-cover w-full h-full transition-transform duration-300 group-hover:scale-105"
+              />
+            ) : (
+              <div className="w-full h-full bg-muted/50 flex flex-col items-center justify-center text-muted-foreground gap-1">
+                <ImageOff className="h-8 w-8" />
+                <span className="text-xs">Aucune photo</span>
+              </div>
+            )}
           </AspectRatio>
           
           <div className="absolute top-2 left-2 flex flex-col gap-2">

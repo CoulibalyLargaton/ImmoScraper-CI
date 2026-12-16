@@ -143,7 +143,9 @@ export default function MapSearch() {
             <Marker key={p.id} position={[p.lat, p.lng]}>
               <Popup className="listing-popup">
                 <div className="w-64 p-1">
-                  <img src={p.photo} alt={p.title} className="w-full h-32 object-cover rounded-md mb-3" />
+                  {p.photo && (
+                    <img src={p.photo} alt={p.title} className="w-full h-32 object-cover rounded-md mb-3" />
+                  )}
                   <div className="flex justify-between items-start mb-1">
                     <span className="text-xs font-bold text-primary px-1.5 py-0.5 bg-primary/10 rounded">{p.type}</span>
                     <PriceDisplay amount={p.price} className="text-sm" />

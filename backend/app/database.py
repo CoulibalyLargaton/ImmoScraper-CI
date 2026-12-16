@@ -1,13 +1,18 @@
-import os
-
 from pymongo import MongoClient
 from pymongo.database import Database
 
+from .config import get_settings
 
-MONGODB_URL = os.getenv("MONGODB_URL", "mongodb://localhost:27017")
-MONGODB_DB = os.getenv("MONGODB_DB", "immoscraper_ci")
+settings = get_settings()
 
-client = MongoClient(MONGODB_URL)
+MONGODB_URL = settings.mongodb_url
+MONGODB_DB = settings.mongodb_db
+
+client = MongoClient(
+    MONGODB_URL,
+    connectTimeoutMS=settings.mongodb_connect_timeout,
+    serverSelectionTimeoutMS=settings.mongodb_server_selection_timeout,
+)
 db = client[MONGODB_DB]
 
 

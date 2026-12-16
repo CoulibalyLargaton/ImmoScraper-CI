@@ -173,7 +173,7 @@ class AnnonceBase(BaseModel):
     )
     isSuspicious: bool = Field(
         default=False,
-        description="Annonce suspectsignaleur"
+        description="Annonce suspecte"
     )
     suspiciousReasons: list[str] = Field(
         default_factory=list,

@@ -6,9 +6,12 @@ from typing import Any
 
 import structlog
 
+from app.config import get_settings
+
 
 def configure_logger() -> structlog.BoundLogger:
     """Configure et retourne un logger structuré."""
+    settings = get_settings()
 
     # Configuration structlog
     structlog.configure(
@@ -31,7 +34,7 @@ def configure_logger() -> structlog.BoundLogger:
     logging.basicConfig(
         format="%(message)s",
         stream=sys.stdout,
-        level=logging.INFO,
+        level=getattr(logging, settings.log_level, logging.INFO),
     )
 
     # Réduire le bruit des bibliothèques tierces

@@ -1,18 +1,21 @@
 """Configuration centralisée avec gestion d'erreurs et validation."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, field_validator
 import structlog
 
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
 
 class Settings(BaseSettings):
     """Configuration de l'application avec variables d'environnement."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(BACKEND_DIR / ".env", ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore"
@@ -22,25 +25,30 @@ class Settings(BaseSettings):
     app_name: str = "ImmoScraper CI API"
     version: str = "1.0.0"
     debug: bool = False
+    seed_demo_data: bool = Field(
+        default=False,
+        description="Insérer les données de démonstration si la base est vide"
+    )
 
     # API
-    api_host: str = Field(default="127.0.0.1", description="Host d'écoute de l'API")
+    api_host: str = Field(default="0.0.0.0", description="Host d'écoute de l'API")
     api_port: int = Field(default=8000, ge=1, le=65535, description="Port d'écoute de l'API")
     api_workers: int = Field(default=1, ge=1, description="Nombre de workers Uvicorn")
 
     # CORS
     cors_origins: str = Field(
-        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
-        description="Origines CORS séparées par des virgules"
+        default="",
+        description="Origines CORS séparées par des virgules (définir dans CORS_ORIGINS)"
     )
 
     # MongoDB
-    mongodb_url: str = Field(default="mongodb://localhost:27017", description="URL de connexion MongoDB")
+    mongodb_url: str = Field(default="", description="URL de connexion MongoDB (définir dans MONGODB_URL)")
     mongodb_db: str = Field(default="immoscraper_ci", description="Nom de la base MongoDB")
     mongodb_connect_timeout: int = Field(default=5000, ge=1000, description="Timeout connexion MongoDB (ms)")
     mongodb_server_selection_timeout: int = Field(default=5000, ge=1000, description="Timeout sélection serveur MongoDB (ms)")
 
     # Scraper
+    scraper_enabled: bool = Field(default=True, description="Activer le scheduler scraper embarqué au démarrage")
     scraper_timeout: int = Field(default=20, ge=5, le=120, description="Timeout requêtes HTTP (secondes)")
     scraper_delay_seconds: float = Field(default=1.5, ge=0.1, le=10.0, description="Délai entre requêtes (secondes)")
     scraper_max_pages_per_source: int = Field(default=80, ge=1, le=500, description="Pages max par source")

@@ -1,29 +1,55 @@
 # ImmoScraper CI
 
-Application React/Vite avec backend FastAPI, base MongoDB et structure de scraping.
+Plateforme d'agrégation et d'analyse d'annonces immobilières en Côte d'Ivoire : frontend React/Vite, backend FastAPI, base MongoDB Atlas et scraper Playwright/BeautifulSoup.
+
+## Structure du projet
+
+```text
+ImmoScraper-CI/
+├── frontend/                   # Application React + Vite + Tailwind CSS
+│   ├── src/
+│   ├── public/
+│   ├── .env.example
+│   ├── package.json
+│   └── vite.config.ts
+├── backend/                    # API FastAPI + scraper immobilier
+│   ├── app/
+│   ├── scraper/
+│   ├── tests/
+│   ├── .env.example
+│   ├── pytest.ini
+│   └── requirements.txt
+├── .github/workflows/
+│   └── scraper.yml             # Scraping planifié gratuit (Playwright -> MongoDB Atlas)
+├── render.yaml                 # Blueprint de déploiement Render (Static Site + Web Service)
+├── AGENTS.md
+└── README.md
+```
 
 ## Prérequis
 
-- Node.js 20 ou plus récent
-- npm
-- Python 3.11 ou plus récent (compatible avec Python 3.14)
-- MongoDB local ou distant
+- Node.js 20+ et npm
+- Python 3.11+
+- Base MongoDB (MongoDB Atlas M0 gratuit recommandé, ou MongoDB local)
 
-## Installation
+## Installation locale
 
-### 1. Installer les dépendances du frontend
+### 1. Frontend
 
 ```bash
+cd frontend
 npm install
+copy .env.example .env
 ```
 
-### 2. Créer l'environnement virtuel Python et installer les dépendances du backend
+### 2. Backend
 
 **Sur Windows :**
 ```bash
 python -m venv backend/.venv
 backend/.venv/Scripts/python -m pip install -r backend/requirements.txt
 backend/.venv/Scripts/python -m playwright install chromium
+copy backend\.env.example backend\.env
 ```
 
 **Sur Linux/Mac :**
@@ -31,158 +57,43 @@ backend/.venv/Scripts/python -m playwright install chromium
 python3 -m venv backend/.venv
 backend/.venv/bin/python -m pip install -r backend/requirements.txt
 backend/.venv/bin/python -m playwright install chromium
+cp backend/.env.example backend/.env
 ```
 
-### 3. Configuration de l'environnement
+Renseignez ensuite `MONGODB_URL` et `CORS_ORIGINS` dans `backend/.env` et `VITE_API_PROXY_TARGET` dans `frontend/.env`.
 
-Copiez le fichier d'exemple et adaptez-le selon vos besoins :
-
-```bash
-copy backend\.env.example backend\.env
-```
-
-Éditez `backend/.env` pour configurer :
-- `MONGODB_URL` : URL de connexion MongoDB (par défaut: `mongodb://localhost:27017`)
-- `MONGODB_DB` : Nom de la base de données (par défaut: `immoscraper_ci`)
-
-## Lancement
+## Lancement local
 
 ### Backend (Terminal 1)
-
-**Sur Windows :**
 ```bash
-set MONGODB_URL=mongodb://localhost:27017
-set MONGODB_DB=immoscraper_ci
 backend/.venv/Scripts/python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
 ```
 
-**Sur Linux/Mac :**
-```bash
-export MONGODB_URL=mongodb://localhost:27017
-export MONGODB_DB=immoscraper_ci
-backend/.venv/bin/python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
-```
-
-Le backend sera accessible sur : http://127.0.0.1:8000
-Documentation API (Swagger) : http://127.0.0.1:8000/docs
-
 ### Frontend (Terminal 2)
-
 ```bash
+cd frontend
 npm run dev
 ```
 
-Le frontend sera accessible sur : http://localhost:5173/
+## Tests & vérifications
 
-## Scraping
-
-### Scraping manuel (ponctuel)
-
-**Sur Windows :**
-```bash
-cd backend
-.venv/Scripts/python -m scraper.scraper
-```
-
-**Sur Linux/Mac :**
-```bash
-cd backend
-.venv/bin/python -m scraper.scraper
-```
-
-### Scraping d'une URL spécifique
-
-**Sur Windows :**
-```bash
-cd backend
-.venv/Scripts/python -m scraper.scraper --url https://example.com/bien/123
-```
-
-**Sur Linux/Mac :**
-```bash
-cd backend
-.venv/bin/python -m scraper.scraper --url https://example.com/bien/123
-```
-
-### Scraping automatique (scheduler)
-
-Lance le scraping automatiquement toutes les 4 heures :
-
-**Sur Windows :**
-```bash
-cd backend
-.venv/Scripts/python -m scraper.scheduler
-```
-
-**Sur Linux/Mac :**
-```bash
-cd backend
-.venv/bin/python -m scraper.scheduler
-```
-
-## Variables d'environnement utiles pour le scraper
-
-Vous pouvez configurer ces variables dans `backend/.env` ou les définir avant le lancement :
-
-- `SCRAPER_RENDER_JS` : true/false (utiliser Playwright pour le rendu JS)
-- `SCRAPER_TIMEOUT` : timeout des requêtes en secondes
-- `SCRAPER_DELAY_SECONDS` : délai entre les requêtes
-- `SCRAPER_MAX_PAGES_PER_SOURCE` : limite de pages par source
-- `SCRAPER_MAX_DETAILS_PER_SOURCE` : limite d'annonces par source
-- `SCRAPER_INTERVAL_HOURS` : intervalle entre les scrapings automatiques
-- `LOG_LEVEL` : DEBUG, INFO, WARNING, ERROR
-
-## Tests
-
-### Tests unitaires backend
-
-**Sur Windows :**
+### Backend (`pytest`)
 ```bash
 cd backend
 .venv/Scripts/python -m pytest tests/ -v
 ```
 
-**Sur Linux/Mac :**
+### Frontend (`typecheck` & `build`)
 ```bash
-cd backend
-.venv/bin/python -m pytest tests/ -v
+cd frontend
+npm run typecheck
+npm run build
 ```
 
-### Tests avec couverture
+## Déploiement gratuit (Render + MongoDB Atlas + GitHub Actions)
 
-**Sur Windows :**
-```bash
-cd backend
-.venv/Scripts/python -m pytest tests/ --cov=scraper --cov=app --cov-report=html
-```
-
-**Sur Linux/Mac :**
-```bash
-cd backend
-.venv/bin/python -m pytest tests/ --cov=scraper --cov=app --cov-report=html
-```
-
-## Remarques importantes
-
-- Par défaut, Vite redirige `/api` vers FastAPI sur `http://127.0.0.1:8000`.
-- Le backend utilise MongoDB via `MONGODB_URL` et `MONGODB_DB`.
-- Les collections `annonces`, `users`, `favorites` et `search_history` sont créées automatiquement.
-- Pour réutiliser l'ancien mock intégré à Vite sans lancer FastAPI : `VITE_USE_MOCK_API=true npm run dev`.
-- Les dossiers `node_modules`, `.venv`, `__pycache__`, et `.dist` ne sont pas inclus dans ce zip. Ils seront créés automatiquement lors de l'installation.
-- Ce projet est compatible avec Python 3.11 à 3.14.
-
-## Structure du projet
-
-```
-ImmoScraper-CI-simple/
-├── backend/              # API FastAPI + scraper
-│   ├── app/             # Application FastAPI
-│   ├── scraper/         # Logique de scraping
-│   ├── tests/           # Tests unitaires
-│   ├── .env.example     # Exemple de configuration
-│   └── requirements.txt # Dépendances Python
-├── src/                 # Application React
-├── public/              # Assets statiques
-├── package.json         # Dépendances Node.js
-└── README.md            # Ce fichier
-```
+1. **MongoDB Atlas (M0 Free)** : créez un cluster gratuit, ajoutez un utilisateur DB et autorisez `0.0.0.0/0` dans *Network Access*.
+2. **Render (Blueprint)** : importez ce dépôt sur Render en utilisant [render.yaml](render.yaml). Renseignez les variables d'environnement demandées :
+   - `immoscraper-api` : `MONGODB_URL` (URI Atlas) et `CORS_ORIGINS` (URL publique du frontend Render)
+   - `immoscraper-web` : `VITE_API_URL` (URL publique du backend Render)
+3. **GitHub Actions (Scraper Playwright)** : dans *Settings → Secrets and variables → Actions*, ajoutez le secret `MONGODB_URL`. Le workflow `.github/workflows/scraper.yml` s'exécute automatiquement toutes les 6 heures (et peut être lancé manuellement).
